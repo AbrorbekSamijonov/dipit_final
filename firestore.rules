@@ -1,0 +1,86 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Posts collection
+    match /posts/{postId} {
+      // Anyone can read posts
+      allow read: if true;
+      
+      // Authenticated users can create posts
+      allow create: if request.auth != null;
+      
+      // Users can update their own posts, or anyone can update likes/shares/comments/saves counts
+      allow update: if request.auth != null && (
+        resource.data.uploaderId == request.auth.uid ||
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likesCount', 'likedBy', 'sharesCount', 'commentsCount', 'savesCount', 'savedBy'])
+      );
+      
+      // Users can delete their own posts
+      allow delete: if request.auth != null && resource.data.uploaderId == request.auth.uid;
+      
+      // Comments subcollection
+      match /comments/{commentId} {
+        // Anyone can read comments
+        allow read: if true;
+        // Authenticated users can create comments
+        allow create: if request.auth != null;
+        // Users can update/delete their own comments
+        allow update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+      }
+    }
+    
+    // Orders collection
+    match /orders/{orderId} {
+      // Users can read their own orders
+      allow read: if request.auth != null && resource.data.userId == request.auth.uid;
+      // Authenticated users can create orders
+      allow create: if request.auth != null;
+      // Users can update their own orders
+      allow update: if request.auth != null && resource.data.userId == request.auth.uid;
+      // Users can delete their own orders
+      allow delete: if request.auth != null && resource.data.userId == request.auth.uid;
+    }
+    
+    // Users collection
+    match /users/{userId} {
+      // Anyone can read user profiles
+      allow read: if true;
+
+      // Users can create their own profile
+      allow create: if request.auth != null && request.auth.uid == userId;
+
+      // Users can update their own profile, and any authenticated user can
+      // update follower/following counters (similar to how post like counts work)
+      allow update: if request.auth != null && (
+        request.auth.uid == userId ||
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['followersCount', 'followingCount'])
+      );
+
+      // Users can delete their own profile
+      allow delete: if request.auth != null && request.auth.uid == userId;
+      
+      // Shared posts subcollection
+      match /shared/{sharedId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+      
+      // Saved posts subcollection
+      match /saved/{savedId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+
+      // Followers subcollection: who follows this user
+      match /followers/{followerId} {
+        allow read: if true;
+        // Only the follower themselves can follow/unfollow
+        allow write: if request.auth != null && request.auth.uid == followerId;
+      }
+
+      // Following subcollection: who this user follows
+      match /following/{followingId} {
+        // Only the owner of the profile can see and edit who they follow
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+  }
+}
